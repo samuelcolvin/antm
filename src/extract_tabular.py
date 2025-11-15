@@ -1,38 +1,61 @@
+from __future__ import annotations
+
+from functools import cached_property
 from pathlib import Path
-from typing import Annotated
 
 import polars as pl
-from annotated_types import MaxLen
 from devtools import debug
-from pydantic import BaseModel, ConfigDict
-from pydantic_ai import Agent, RunContext, format_as_xml
+from pydantic import BaseModel
+from pydantic_ai import Agent, format_as_xml
+
+from .shared import get_cached, set_cached
 
 
-class Summary(BaseModel):
-    short_summary: Annotated[str, MaxLen(200)]
-    long_summary: Annotated[str, MaxLen(2000)]
+class TabularFile(BaseModel):
+    path: Path
+    schema_info: str
+    executive_summary: str
+
+    @staticmethod
+    async def build(path: Path) -> TabularFile:
+        if cached := get_cached(path, TabularFile):
+            return cached
+
+        df = get_df(path)
+        # Build column statistics
+        column_stats = build_column_stats(df)
+
+        # Format as XML
+        schema_dict = {k: v.model_dump(exclude_none=True) for k, v in column_stats.items()}
+        info = format_as_xml(
+            {
+                'schema': schema_dict,
+                'first_50': df.head(50).to_dict(),
+                'last_50': df.tail(50).to_dict(),
+            }
+        )
+        result = await summary_agent.run(info)
+        file = TabularFile(path=path, schema_info=format_as_xml(schema_dict), executive_summary=result.output)
+        set_cached(path, file)
+        debug(file)
+        return file
+
+    @cached_property
+    def df(self) -> pl.DataFrame:
+        return get_df(self.path)
 
 
-class Stats(BaseModel):
-    """Statistics for a single column."""
-
-    dtype: str
-    count: int | None = None
-    null_count: int | None = None
-    mean: float | None = None
-    std: float | None = None
-    min: float | str | None = None
-    percentile_25: float | None = None
-    percentile_50: float | None = None
-    percentile_75: float | None = None
-    max: float | str | None = None
-
-
-class DataFrameContext(BaseModel):
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    df: pl.DataFrame
-    file_path: str
+def get_df(path: Path) -> pl.DataFrame:
+    # Load the dataframe based on file extension
+    suffix = path.suffix.lower()
+    if suffix == '.csv':
+        return pl.read_csv(path)
+    elif suffix == '.parquet':
+        return pl.read_parquet(path)
+    elif suffix == '.jsonl':
+        return pl.read_ndjson(path)
+    else:
+        raise ValueError(f'Unsupported file format: {suffix}')
 
 
 def build_column_stats(df: pl.DataFrame) -> dict[str, Stats]:
@@ -75,79 +98,61 @@ def build_column_stats(df: pl.DataFrame) -> dict[str, Stats]:
     return column_stats
 
 
-async def summarise_tabular(path: Path) -> Summary:
-    """Summarize a tabular data file (csv, parquet, or jsonl)."""
-    # Load the dataframe based on file extension
-    suffix = path.suffix.lower()
-    if suffix == '.csv':
-        df = pl.read_csv(path)
-    elif suffix == '.parquet':
-        df = pl.read_parquet(path)
-    elif suffix == '.jsonl':
-        df = pl.read_ndjson(path)
-    else:
-        raise ValueError(f'Unsupported file format: {suffix}')
+class Stats(BaseModel):
+    """Statistics for a single column."""
 
-    # Build column statistics
-    column_stats = build_column_stats(df)
-
-    # Format as XML
-    info = format_as_xml({k: v.model_dump(exclude_none=True) for k, v in column_stats.items()})
-    print(f'Loaded {path.name}:\n{info}\n')
-
-    # Run analysis and summary with SQL tool
-    ctx = DataFrameContext(df=df, file_path=str(path))
-    summary_result = await summary_agent.run(info, deps=ctx)
-    debug(summary_result.output)
-    return summary_result.output
+    dtype: str
+    count: int | None = None
+    null_count: int | None = None
+    mean: float | None = None
+    std: float | None = None
+    min: float | str | None = None
+    percentile_25: float | None = None
+    percentile_50: float | None = None
+    percentile_75: float | None = None
+    max: float | str | None = None
 
 
 summary_agent = Agent(
-    'openai:gpt-4.1',
-    output_type=Summary,
-    deps_type=DataFrameContext,
+    'anthropic:claude-sonnet-4-5',
     instructions="""
 You will receive information about a tabular dataset including its structure, schema, and sample data.
-Your task is to summarize it into a <200 character summary and a longer "executive summary" (<1000 characters).
+Your task is to summarize it into an "executive summary" (<2000 characters).
 
-You have access to a SQL query tool that allows you to run SQL queries against the dataframe to explore
-the data more deeply before creating your summary.
-
-The short summary should concentrate on providing pointers about which queries this document might be relevant to
-answering - focus on the key entities, metrics, and dimensions in the data.
-
-The executive summary should provide:
-- What type of data this is and its scope
-- Key columns and relationships
-- Data quality observations (nulls, completeness)
-- Any obvious patterns, trends, or insights from the data
-- Potential use cases or analysis opportunities
+The executive summary should provide any obvious findings or answers which the document contains
+and should include any keywords or phrases that might be useful for searching to match on this document.
 """,
 )
 
 
-@summary_agent.tool
-async def run_sql_query(ctx: RunContext[DataFrameContext], query: str) -> str:
-    """
-    Execute a SQL query against the dataframe.
+# class DataFrameContext(BaseModel):
+#     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    Args:
-        ctx: The context containing the dataframe
-        query: SQL query to execute (use 'df' as the table name)
+#     df: pl.DataFrame
+#     file_path: str
 
-    Returns:
-        Query results as a string
-    """
-    try:
-        # Create SQL context and register the dataframe
-        sql_ctx = pl.SQLContext(df=ctx.deps.df)
-        result = sql_ctx.execute(query).collect()
-        return result.write_csv()
-    except Exception as e:
-        return f'Error executing query: {e!s}'
+# @summary_agent.tool
+# async def run_sql_query(ctx: RunContext[DataFrameContext], query: str) -> str:
+#     """
+#     Execute a SQL query against the dataframe.
+
+#     Args:
+#         ctx: The context containing the dataframe
+#         query: SQL query to execute (use 'df' as the table name)
+
+#     Returns:
+#         Query results as a string
+#     """
+#     try:
+#         # Create SQL context and register the dataframe
+#         sql_ctx = pl.SQLContext(df=ctx.deps.df)
+#         result = sql_ctx.execute(query).collect()
+#         return result.write_csv()
+#     except Exception as e:
+#         return f'Error executing query: {e!s}'
 
 
 if __name__ == '__main__':
     import asyncio
 
-    asyncio.run(summarise_tabular(Path('raw-data/data/item.parquet')))
+    asyncio.run(TabularFile.build(Path('raw-data/data/item.parquet')))

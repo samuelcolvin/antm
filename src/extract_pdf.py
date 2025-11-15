@@ -1,31 +1,32 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Annotated
 
 from annotated_types import MaxLen
 from pydantic import BaseModel
-from pydantic_ai import Agent, BinaryContent
+from pydantic_ai import Agent, BinaryContent, format_as_xml
 
 from .shared import get_cached, set_cached
 
 
-class PDFDocument(BaseModel):
+class PDFFile(BaseModel):
     path: Path
     short_summary: Annotated[str, MaxLen(200)]
     long_summary: Annotated[str, MaxLen(2000)]
     full_text: str
 
     @staticmethod
-    async def build(path: Path) -> PDFDocument:
-        if cached := get_cached(path, PDFDocument):
+    async def build(path: Path) -> PDFFile:
+        if cached := get_cached(path, PDFFile):
             return cached
 
         content = path.read_bytes()
         pdf_result = await extract_agent.run([BinaryContent(content, media_type='application/pdf')])
         print(pdf_result.output)
         summary_result = await summary_agent.run(pdf_result.output)
-        doc = PDFDocument(
+        doc = PDFFile(
             path=path,
             short_summary=summary_result.output.short_summary,
             long_summary=summary_result.output.long_summary,
@@ -33,6 +34,62 @@ class PDFDocument(BaseModel):
         )
         set_cached(path, doc)
         return doc
+
+    async def search_regex(self, regex: str) -> str | None:
+        """
+        Search for regex matches across all fields, extract context around matches,
+        and return an AI-generated summary of the findings.
+        """
+        pattern = re.compile(regex, re.IGNORECASE)
+        matches: list[dict[str, str]] = []
+
+        # Helper to extract context around a match
+        def extract_context(text: str, match_obj: re.Match[str], context_size: int = 100) -> str:
+            start = max(0, match_obj.start() - context_size)
+            end = min(len(text), match_obj.end() + context_size)
+            context = text[start:end]
+            # Add ellipsis if we're not at the boundaries
+            if start > 0:
+                context = '...' + context
+            if end < len(text):
+                context = context + '...'
+            return context
+
+        # Search in short_summary
+        for match in pattern.finditer(self.short_summary):
+            matches.append(
+                {
+                    'field': 'short_summary',
+                    'matched_text': match.group(),
+                    'context': extract_context(self.short_summary, match),
+                }
+            )
+
+        # Search in long_summary
+        for match in pattern.finditer(self.long_summary):
+            matches.append(
+                {
+                    'field': 'long_summary',
+                    'matched_text': match.group(),
+                    'context': extract_context(self.long_summary, match),
+                }
+            )
+
+        # Search in full_text
+        for match in pattern.finditer(self.full_text):
+            matches.append(
+                {'field': 'full_text', 'matched_text': match.group(), 'context': extract_context(self.full_text, match)}
+            )
+
+        if not matches:
+            return 'No matches found.'
+
+        # Format matches as XML
+        matches_xml = format_as_xml({'matches': matches, 'document_path': str(self.path), 'search_pattern': regex})
+
+        # Use agent to summarize the search results
+        result = await search_summary_agent.run(matches_xml)
+        return result.output
 
 
 extract_agent = Agent(
@@ -64,11 +121,29 @@ contents and relevance and a longer "executive summary" of the document containi
 The short summary should concentrate on providing pointers about which queries this document might be relevant to
 answering.
 
-The executive summary should provide any obvious findings or answers which the document contains.
+The executive summary should provide any obvious findings or answers which the document contains
+and should include any keywords or phrases that might be useful for searching to match on this document.
+""",
+)
+
+search_summary_agent = Agent(
+    'openai:gpt-4.1-mini',
+    output_type=str,
+    instructions="""
+You will receive XML-formatted search results showing regex matches found in a PDF document,
+along with context around each match.
+
+Your task is to create a concise summary of the search findings that:
+- Identifies the key information found in the matches
+- Notes which sections of the document (short_summary, long_summary, full_text) contained matches
+- Synthesizes the contextual information to provide meaningful insights
+- Highlights any patterns or important details from the matched content
+
+Keep the summary focused and informative, around 2-4 sentences.
 """,
 )
 
 if __name__ == '__main__':
     import asyncio
 
-    asyncio.run(PDFDocument.build(Path('raw-data/inventory_receiving/pdf/RRTXN_02027.pdf')))
+    asyncio.run(PDFFile.build(Path('raw-data/inventory_receiving/pdf/RRTXN_02027.pdf')))
