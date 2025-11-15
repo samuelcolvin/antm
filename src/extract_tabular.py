@@ -8,7 +8,7 @@ from devtools import debug
 from pydantic import BaseModel
 from pydantic_ai import Agent, format_as_xml
 
-from .shared import get_cached, set_cached
+from .shared import get_cached_file, get_cached_regex, set_cached_file, set_cached_regex
 
 
 class TabularFile(BaseModel):
@@ -18,7 +18,7 @@ class TabularFile(BaseModel):
 
     @staticmethod
     async def build(path: Path) -> TabularFile:
-        if cached := get_cached(path, TabularFile):
+        if cached := get_cached_file(path, TabularFile):
             return cached
 
         df = get_df(path)
@@ -36,13 +36,66 @@ class TabularFile(BaseModel):
         )
         result = await summary_agent.run(info)
         file = TabularFile(path=path, schema_info=format_as_xml(schema_dict), executive_summary=result.output)
-        set_cached(path, file)
+        set_cached_file(path, file)
         debug(file)
         return file
 
     @cached_property
     def df(self) -> pl.DataFrame:
         return get_df(self.path)
+
+    async def search_regex(self, regex: str) -> str | None:
+        """
+        Search for regex matches across all text columns in the dataframe,
+        extract the first 100 matching rows, and return an AI-generated summary
+        of the findings.
+        """
+        # Check cache first
+        cached = get_cached_regex(self.path, regex)
+        if cached != 'cache_miss':
+            return cached
+
+        # Get all string columns
+        text_columns = [col for col in self.df.columns if self.df[col].dtype == pl.String]
+
+        if not text_columns:
+            result = 'No text columns found in the dataframe.'
+            set_cached_regex(self.path, regex, result)
+            return result
+
+        # Create a filter that checks if any text column matches the regex
+        # We'll use polars str.contains which supports regex
+        match_filter = pl.col(text_columns[0]).str.contains(regex, literal=False)
+        for col in text_columns[1:]:
+            col_filter = pl.col(col).str.contains(regex, literal=False)
+            match_filter = match_filter | col_filter
+
+        # Filter the dataframe to get matching rows
+        matching_df = self.df.filter(match_filter).head(100)  # type: ignore[reportUnknownMemberType]
+
+        if matching_df.height == 0:
+            set_cached_regex(self.path, regex, None)
+            return None
+
+        # Convert to dict for XML formatting
+        matches_data = {
+            'matching_rows': matching_df.to_dict(as_series=False),
+            'total_matches': matching_df.height,
+            'searched_columns': text_columns,
+            'document_path': str(self.path),
+            'search_pattern': regex,
+        }
+
+        # Format matches as XML
+        matches_xml = format_as_xml(matches_data)
+
+        # Use agent to summarize the search results
+        result = await search_summary_agent.run(matches_xml)
+        output = result.output
+
+        # Cache the result
+        set_cached_regex(self.path, regex, output)
+        return output
 
 
 def get_df(path: Path) -> pl.DataFrame:
@@ -124,6 +177,23 @@ and should include any keywords or phrases that might be useful for searching to
 """,
 )
 
+search_summary_agent = Agent(
+    'openai:gpt-4.1-mini',
+    output_type=str,
+    instructions="""
+You will receive XML-formatted search results showing regex matches found in a tabular dataset,
+along with the matching rows from the dataframe.
+
+Your task is to create a concise summary of the search findings that:
+- Identifies the key information found in the matching rows
+- Notes which columns contained matches
+- Synthesizes the data to provide meaningful insights
+- Highlights any patterns or important details from the matched content
+
+Keep the summary focused and informative, around 2-4 sentences.
+""",
+)
+
 
 # class DataFrameContext(BaseModel):
 #     model_config = ConfigDict(arbitrary_types_allowed=True)
@@ -154,5 +224,26 @@ and should include any keywords or phrases that might be useful for searching to
 
 if __name__ == '__main__':
     import asyncio
+    import time
 
-    asyncio.run(TabularFile.build(Path('raw-data/data/item.parquet')))
+    async def main() -> None:
+        # Build the tabular file
+        file = await TabularFile.build(Path('raw-data/data/item.parquet'))
+
+        # Test search_regex (first run)
+        print('\n=== Testing search_regex (first run) ===')
+        start = time.time()
+        result = await file.search_regex(r'Electronics|Jewelry')
+        elapsed = time.time() - start
+        print(f'First run took {elapsed:.2f}s')
+        print(f'Search result:\n{result}')
+
+        # Test search_regex (second run - should use cache)
+        print('\n=== Testing search_regex (second run - cached) ===')
+        start = time.time()
+        result2 = await file.search_regex(r'Electronics|Jewelry')
+        elapsed = time.time() - start
+        print(f'Second run took {elapsed:.2f}s (cached)')
+        print(f'Results match: {result == result2}')
+
+    asyncio.run(main())

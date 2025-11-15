@@ -8,7 +8,7 @@ from annotated_types import MaxLen
 from pydantic import BaseModel
 from pydantic_ai import Agent, BinaryContent, format_as_xml
 
-from .shared import get_cached, set_cached
+from .shared import get_cached_file, get_cached_regex, set_cached_file, set_cached_regex
 
 
 class PDFFile(BaseModel):
@@ -19,12 +19,12 @@ class PDFFile(BaseModel):
 
     @staticmethod
     async def build(path: Path) -> PDFFile:
-        if cached := get_cached(path, PDFFile):
+        if cached := get_cached_file(path, PDFFile):
             return cached
 
         content = path.read_bytes()
         pdf_result = await extract_agent.run([BinaryContent(content, media_type='application/pdf')])
-        print(pdf_result.output)
+        # print(pdf_result.output)
         summary_result = await summary_agent.run(pdf_result.output)
         doc = PDFFile(
             path=path,
@@ -32,7 +32,7 @@ class PDFFile(BaseModel):
             long_summary=summary_result.output.long_summary,
             full_text=pdf_result.output,
         )
-        set_cached(path, doc)
+        set_cached_file(path, doc)
         return doc
 
     async def search_regex(self, regex: str) -> str | None:
@@ -40,6 +40,11 @@ class PDFFile(BaseModel):
         Search for regex matches across all fields, extract context around matches,
         and return an AI-generated summary of the findings.
         """
+        # Check cache first
+        cached = get_cached_regex(self.path, regex)
+        if cached != 'cache_miss':
+            return cached
+
         pattern = re.compile(regex, re.IGNORECASE)
         matches: list[dict[str, str]] = []
 
@@ -82,14 +87,19 @@ class PDFFile(BaseModel):
             )
 
         if not matches:
-            return 'No matches found.'
+            set_cached_regex(self.path, regex, None)
+            return None
 
         # Format matches as XML
         matches_xml = format_as_xml({'matches': matches, 'document_path': str(self.path), 'search_pattern': regex})
 
         # Use agent to summarize the search results
         result = await search_summary_agent.run(matches_xml)
-        return result.output
+        output = result.output
+
+        # Cache the result
+        set_cached_regex(self.path, regex, output)
+        return output
 
 
 extract_agent = Agent(
