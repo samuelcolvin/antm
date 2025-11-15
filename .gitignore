@@ -9,4 +9,6 @@ wheels/
 # Virtual environments
 .venv
 /raw-data/
+/cache/
+/.claude/
 .DS_Store
