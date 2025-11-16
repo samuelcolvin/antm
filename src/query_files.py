@@ -7,6 +7,7 @@ from pydantic_ai.tools import RunContext
 from src.sql import run_sql_query
 
 from .extract_tabular import TabularFile
+from .find_tabular_files import find_files
 from .shared import DATA_DIR, MODEL_LARGE, limit_input
 
 logfire.configure()
@@ -82,16 +83,14 @@ async def run_tabular_query(tabular_files: list[str], query_description: str) ->
 
 
 async def main():
-    paths = ['data/store_sales.parquet', 'data/item.parquet', 'data/date_dim.parquet']
-    files = [await TabularFile.build(DATA_DIR / path) for path in paths]
-    result = await research_agent.run(
-        """
-        What is the name of our best-selling product during the 2022 holiday season?
+    query = """
+Store #5's November 2022 revenue dropped from $500K in October to $300K. Investigate which warehouse experienced an inventory shortage that affected Store #5, and identify which product category was most impacted by this shortage. What was the revenue impact in dollars for this specific warehouse-category combination?
 
-        I need the `item_sk` of the item.
-        """,
-        deps=files,
-    )
+I need `warehouse_sk`, `category`, `revenue_impact`
+"""
+    paths = await find_files(query)
+    files = [await TabularFile.build(DATA_DIR / path) for path in paths]
+    result = await research_agent.run(query, deps=files)
     print(result.output)
 
 

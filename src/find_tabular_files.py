@@ -1,50 +1,21 @@
 import asyncio
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 import logfire
 from annotated_types import MaxLen
 from pydantic_ai import (
     Agent,
-    ModelMessage,
-    ModelMessagesTypeAdapter,
-    ModelRequest,
     ModelRetry,
-    UserPromptPart,
     format_as_xml,
 )
 
-from .extract_pdf import PDFFile
-from .extract_tabular import TabularFile
-from .extract_text import TextFile
-from .shared import DATA_DIR, MODEL_LARGE, limit_input
+from .search import load_file, search_regex
+from .shared import DATA_DIR, MODEL_LARGE
 
 logfire.configure()
 logfire.instrument_pydantic_ai()
-
-
-compaction_agent = Agent(
-    'openai:gpt-5.1',
-    instructions="""
-Your task is to compact a large set of messages exchanged between an LLM and an agent.
-
-You should keep only core information and make your response less than 50000 tokens.
-""",
-)
-
-
-async def compact(messages: list[ModelMessage]) -> list[ModelMessage]:
-    messages_json = ModelMessagesTypeAdapter.dump_json(messages)
-    logfire.info(
-        '{message_json_length=} {message_count=}', message_json_length=len(messages_json), message_count=len(messages)
-    )
-    if len(messages_json) > 200_000:
-        summary_result = await compaction_agent.run(limit_input(messages_json.decode(), 200_000))
-        logfire.info('{summary_length=}', summary_length=len(summary_result.output))
-        return [ModelRequest(parts=[UserPromptPart(summary_result.output)])]
-    else:
-        return messages
 
 
 async def files_exist(tabular_files: list[str]) -> list[str]:
@@ -69,8 +40,9 @@ find_agent = Agent(
 Your only job is to find the 1 to 20 tabular files needed to answer the user's questions.
 
 You should return a list of those files only.
+
+Stop once you've found 5 files or run out of ideas.
 """,
-    history_processors=[compact],
 )
 
 
@@ -125,28 +97,20 @@ async def regex_search(regex_searches: Annotated[list[str], MaxLen(5)], file_glo
 
 @dataclass
 class SearchMatch:
-    file_type: Literal['text', 'pdf', 'tabular']
+    file_type: str
     path: str
     match: str
     search_term_regex: str
 
 
 async def search_file(path: Path, search_terms: list[str]) -> list[SearchMatch]:
-    file_type: Literal['text', 'pdf', 'tabular']
-    if path.suffix == '.pdf':
-        file = await PDFFile.build(path)
-        file_type = 'pdf'
-    elif path.suffix in ('.txt', '.log'):
-        file = await TextFile.build(path)
-        file_type = 'text'
-    elif path.suffix in ('.csv', '.parquet', '.jsonl'):
-        file = await TabularFile.build(path)
-        file_type = 'tabular'
-    else:
-        logfire.warn(f'Unsupported file type: {path!r}')
+    file_type: str
+    file = await load_file(path)
+    if file is None:
         return []
 
-    results = await asyncio.gather(*[file.search_regex(term) for term in search_terms])
+    file_type = file.type
+    results = await asyncio.gather(*[search_regex(file.path, file.df, term) for term in search_terms])
     return [
         SearchMatch(file_type, str(path), match, term)
         for match, term in zip(results, search_terms)
@@ -154,16 +118,7 @@ async def search_file(path: Path, search_terms: list[str]) -> list[SearchMatch]:
     ]
 
 
-async def main():
-    result = await find_agent.run(
-        """
-        What is the name of our best-selling product during the 2022 holiday season?
-
-        I need the `item_sk` of the item.
-        """
-    )
+async def find_files(query: str) -> list[str]:
+    result = await find_agent.run(query)
     print(result.output)
-
-
-if __name__ == '__main__':
-    asyncio.run(main())
+    return result.output

@@ -1,0 +1,478 @@
+[
+  {
+    "id": "the quarter that succeeds most",
+    "question_text": "What was our most successful quarter by far (by total net profit)?",
+    "observation_fields": {
+      "successful_quarter": "string"
+    }
+  },
+  {
+    "id": "the channel that generates least revenue",
+    "question_text": "What is the smallest channel in terms of percent of Revenue?",
+    "observation_fields": {
+      "smallest_channel": "string",
+      "store_revenue_percent": "float",
+      "web_revenue_percent": "float",
+      "catalog_revenue_percent": "float"
+    }
+  },
+  {
+    "id": "the item that sells most",
+    "question_text": "What is the top selling item of 2023? Give me the product name",
+    "observation_fields": {
+      "item_sk": "int"
+    }
+  },
+  {
+    "id": "the transaction that needs validation",
+    "question_text": "What is the highest single transaction for a store ever in terms of net profit?",
+    "observation_fields": {
+      "highest_net_profit": "float",
+      "ticket_number": "int",
+      "store_sk": "int"
+    }
+  },
+  {
+    "id": "the revenue that needs validation",
+    "question_text": "For that same transaction with the highest net profit, what was the total revenue (not including taxes)?",
+    "observation_fields": {
+      "total_revenue": "float",
+      "net_profit": "float"
+    }
+  },
+  {
+    "id": "the stores that exist",
+    "question_text": "How many unique stores are there?",
+    "observation_fields": {
+      "unique_stores": "int"
+    }
+  },
+  {
+    "id": "the store that has highest lifetime profit",
+    "question_text": "What stores has highest total net profit over its lifetime?",
+    "observation_fields": {
+      "store_sk": "int"
+    }
+  },
+  {
+    "id": "the store that has lowest lifetime profit",
+    "question_text": "What store has the lowest net profit over its lifetime?",
+    "observation_fields": {
+      "store_sk": "int"
+    }
+  },
+  {
+    "id": "the state that has most customers",
+    "question_text": "From which state do we have the most customers?",
+    "observation_fields": {
+      "state": "string",
+      "customer_count": "int"
+    }
+  },
+  {
+    "id": "the approver that misses signatures",
+    "question_text": "Our compliance audit found high-value purchase orders missing required approver signatures, creating financial liability. Purchase orders over $10,000 require both buyer and approver signatures per our procurement policy. What is the total value of unsigned purchase orders exceeding the $10,000 threshold, which approver has the highest total dollar value of unsigned orders, and what is that value?",
+    "observation_fields": {
+      "total_unsigned_value": "float",
+      "highest_value_approver": "string",
+      "highest_value_approver_total": "float"
+    }
+  },
+  {
+    "id": "the door dock that damages most",
+    "question_text": "Our warehouse operations team at Warehouse 2 has noticed an increase in damaged inventory during 2020. We suspect certain door docks may be causing more damage than others. Identify which door dock has the highest damage rate and quantify how much worse it is compared to the facility average.",
+    "observation_fields": {
+      "highest_damage_dock": "string",
+      "highest_damage_rate_pct": "float",
+      "avg_damage_rate_pct": "float",
+      "rate_multiplier": "float"
+    }
+  },
+  {
+    "id": "the subscriber who needs recurring orders",
+    "question_text": "Our largest customer in 2022 should sign up for a recurring order program. Which customer, which item, and how many months did they order that item?",
+    "observation_fields": {
+      "customer_sk": "int",
+      "item_sk": "int",
+      "num_months": "int"
+    }
+  },
+  {
+    "id": "the promotion that drives signups",
+    "question_text": "We ran a signup promotion #102 in Q1 2020 for $20 off their first order. Calculate its ROI based on 12-mo value assuming all signups are incremental.",
+    "observation_fields": {
+      "cohort_size": "int",
+      "cohort_ltv": "float",
+      "roi_pct": "float",
+      "net_profit": "float"
+    }
+  },
+  {
+    "id": "the transactions that look fraudulent",
+    "question_text": "We have fishy transactions in December 2022. Based on our fraud policy, how much total sales seem suspiciously close to our fraud spending limit?",
+    "observation_fields": {
+      "customer_sk": "int",
+      "transaction_count": "int",
+      "total_value": "float"
+    }
+  },
+  {
+    "id": "the items that get returned most",
+    "question_text": "Identify the bottom decile of items (worst 10% by return rate). Calculate the net revenue impact from carrying these high-return items, accounting for sales revenue, customer refunds, and restocking costs. What is the total net revenue impact?",
+    "observation_fields": {
+      "bottom_decile_item_count": "int",
+      "total_restocking_costs": "float",
+      "net_revenue_impact": "float"
+    }
+  },
+  {
+    "id": "the item that sells seasonally",
+    "question_text": "Identify the item with the strongest seasonal sales pattern, where 3 consecutive calendar months account for the highest percentage of its annual sales. Report the item SK and the percentage of annual sales that these 3 peak months represent (rounded to nearest whole percent).",
+    "observation_fields": {
+      "item_sk": "int",
+      "peak_months": "list[int]",
+      "percentage": "int"
+    }
+  },
+  {
+    "id": "the item that exceeds baseline at discount",
+    "question_text": "One item was sold at exactly 4 different discount levels in 2022 (0%, 10%, 15%, 20%). Find this item and calculate: (1) the discount percentage where quantity sold first exceeds 2x the baseline, and (2) the discount level that maximizes revenue. Submit item SK, both discount percentages, and max revenue.",
+    "observation_fields": {
+      "item_sk": "int",
+      "doubling_discount": "int",
+      "max_revenue_discount": "int",
+      "max_revenue": "float"
+    }
+  },
+  {
+    "id": "the performance that needs validation",
+    "question_text": "Store #15 has highest revenue but lowest profit margin. Is our promotion strategy causing an issue? Quantify the impact.",
+    "observation_fields": {
+      "store_sk": "int",
+      "profit_margin_percent": "float",
+      "promotional_sales_percent": "float",
+      "lost_profit": "float"
+    }
+  },
+  {
+    "id": "the customers who stay loyal to brands",
+    "question_text": "Long-tenure customers (active 24+ months) show monthly repeat purchase behavior concentrated in one brand. Calculate which brand and what percentage of long-tenure customers purchase from this brand each month on average.",
+    "observation_fields": {
+      "long_tenure_customer_count": "int",
+      "loyalty_brand": "string",
+      "monthly_repurchase_rate_percent": "float"
+    }
+  },
+  {
+    "id": "the deviation that needs validation",
+    "question_text": "November 2022 month-over-month growth was below trend. Which store had the largest negative deviation from its 3-month linear trend? What percentage of the total shortfall in trend was this responsible for?",
+    "observation_fields": {
+      "worst_store_sk": "int",
+      "deviation_percentage_points": "float",
+      "contribution_percent": "float"
+    }
+  },
+  {
+    "id": "the products that get bought together",
+    "question_text": "Find the product pair with highest co-purchase rate, what are the items (pair in ascending order) and how many times have they been bought together. Our competitor prices almost everything 5% cheaper than us, what could we make the bundle price to come just under the competitors combined price for these items (let's undercut them by 1%)?",
+    "observation_fields": {
+      "item_1_sk": "int",
+      "item_2_sk": "int",
+      "competitor_combined_price": "float",
+      "bundle_price": "float"
+    }
+  },
+  {
+    "id": "the traffic that comes from bots",
+    "question_text": "November 2022 shows record pageviews but flat revenue. We think it's bots. What percentage of web traffic in November is likely due to bots?",
+    "observation_fields": {
+      "total_pageviews": "int",
+      "bot_ip_prefix": "string",
+      "bot_pageviews": "int",
+      "bot_percentage": "float"
+    }
+  },
+  {
+    "id": "the warehouse that needs validation",
+    "question_text": "Our CS team is getting a lot of tickets related to out-of-stock in January 2022. Can you determine if any specific warehouse is taking a long time to receive restocks? What percentage of the out-of-stock CS tickets are related to that warehouse?",
+    "observation_fields": {
+      "slowest_warehouse_sk": "int",
+      "avg_days_to_receive_shipment": "float",
+      "cs_ticket_percentage": "float"
+    }
+  },
+  {
+    "id": "the promise that needs validation",
+    "question_text": "What percent of orders missed our delivery time-frame promise, and which product category performed worst?",
+    "observation_fields": {
+      "promise_days": "int",
+      "on_time_rate_percent": "float",
+      "missed_rate_percent": "float",
+      "worst_category": "string",
+      "worst_category_on_time_rate_percent": "float"
+    }
+  },
+  {
+    "id": "the vendor that owes rebates",
+    "question_text": "Finance says our supplier owes us a Q4 2022 rebate for missing their speedy delivery guarantee. How much rebate are we owed?",
+    "observation_fields": {
+      "q4_2022_on_time_rate_percent": "float",
+      "sla_threshold_percent": "float",
+      "rebate_owed": "float"
+    }
+  },
+  {
+    "id": "the requests that go overdue",
+    "question_text": "Since July 1, 2018, what percentage of customer data deletion requests were completed within the legal requirement of 30 days, and how many are overdue?",
+    "observation_fields": {
+      "total_requests": "int",
+      "overdue_requests": "int",
+      "overdue_rate_percent": "float"
+    }
+  },
+  {
+    "id": "the products that need recall",
+    "question_text": "Our quality team noticed a spike in product defect reports in late 2020. We're investigating whether this warrants a product recall. What percentage of defect reports in Q4 2020 were classified as 'critical' or 'high' severity, and which product category had the highest concentration of these severe defects?",
+    "observation_fields": {
+      "q4_2020_defect_reports": "int",
+      "critical_high_severity_percent": "float",
+      "worst_category": "string",
+      "worst_category_severe_percentage": "float"
+    }
+  },
+  {
+    "id": "the cohorts that have age gaps",
+    "question_text": "We have a customer gap in the 25-30 age range (assume today is 2023-12-31). Based on the linear relationship between age and average customer value across other age groups, calculate the ACV for this cohort and the revenue opportunity from doubling its size. Submit ACV and revenue opportunity.",
+    "observation_fields": {
+      "age_25_30_customer_count": "int",
+      "average_other_buckets": "float",
+      "acv_25_30": "float",
+      "revenue_opportunity": "float"
+    }
+  },
+  {
+    "id": "the customer who migrates channels",
+    "question_text": "Customer SK 33,333 switched from 100% in-store to 100% online in March 2021. Investigate what event triggered this channel migration, paying particular attention to any returns and their associated return reasons during this period.",
+    "observation_fields": {
+      "returns_in_march_2021": "int",
+      "return_store_sk": "int",
+      "return_reason": "string"
+    }
+  },
+  {
+    "id": "the state that generates profit from NY",
+    "question_text": "How much net profit did we make from NY state in 2023?",
+    "observation_fields": {
+      "net_profit": "float"
+    }
+  },
+  {
+    "id": "the months that needs validation",
+    "question_text": "What two months have the highest revenue generally?",
+    "observation_fields": {
+      "highest_revenue_months": "list[string]"
+    }
+  },
+  {
+    "id": "the month that hits maximum sales",
+    "question_text": "What month/year did we hit maximum sales?",
+    "observation_fields": {
+      "month": "int",
+      "year": "int"
+    }
+  },
+  {
+    "id": "the state that has highest profit",
+    "question_text": "Which state currently has the highest cumulative net profit dollar amount?",
+    "observation_fields": {
+      "state": "string",
+      "cumulative_profit": "float"
+    }
+  },
+  {
+    "id": "the state that has highest profit per customer",
+    "question_text": "Which state has the highest net profit per customer?",
+    "observation_fields": {
+      "state": "string",
+      "profit_per_customer": "float"
+    }
+  },
+  {
+    "id": "the supplier that packs efficiently",
+    "question_text": "Our warehouse wants to optimize receiving operations by identifying suppliers that pack most efficiently. Which supplier has the highest average monetary value per pallet received? What is their average value per pallet?",
+    "observation_fields": {
+      "top_supplier": "string",
+      "avg_value_per_pallet": "float"
+    }
+  },
+  {
+    "id": "the item that exceeds baseline sales",
+    "question_text": "Item SK 54,321 sells at different discount levels. At which discount level does quantity sold first exceed 10x the baseline, and what's the total revenue at that level?",
+    "observation_fields": {
+      "discount_pct": "int",
+      "quantity": "int",
+      "revenue": "float"
+    }
+  },
+  {
+    "id": "the store that gets cannibalized",
+    "question_text": "Store #7 experienced cannibalization from a new store opening in H2 2021. For the category that saw the largest revenue impact calculate the net delta with the new store. Submit the category name and net dollar amount.",
+    "observation_fields": {
+      "cannibalizing_store_sk": "int",
+      "cannibalized_store_sk": "int",
+      "category": "string",
+      "net_delta": "float"
+    }
+  },
+  {
+    "id": "the customers who represent their segments",
+    "question_text": "Segment customers by income tier (Low: <$50K, Medium: $50-100K, High: $100K+) and age group (Young: born <1970, Old: \u22651970). For the top 3 segments by total revenue, identify the 3 most exemplar customers in each segment (closest to segment median CLV). What is the most commonly purchased item across those 9 exemplar customers? Submit item SK and purchase count.",
+    "observation_fields": {
+      "item_sk": "int",
+      "purchase_count": "int"
+    }
+  },
+  {
+    "id": "the cohorts that retain poorly",
+    "question_text": "It seems like Q4 customer cohorts retain worse at 90 days. If those customers retained at the same average rate as those acquired in other quarters, what would the additional revenue have been? Submit total cohort LTV and lost 90-day revenue.",
+    "observation_fields": {
+      "q4_cohort_size": "int",
+      "q4_retention_rate": "float",
+      "lost_90_day_revenue": "float"
+    }
+  },
+  {
+    "id": "the promotion that tests free shipping",
+    "question_text": "A free shipping promotion in July 2022 (orders >$50) ran for one month on a test group. Calculate average order value for test vs control, and incremental revenue per customer. Submit the promotion number, how many users benefit from it, and the incremental revenue per customer.",
+    "observation_fields": {
+      "promotion_sk": "int",
+      "test_aov": "float",
+      "control_aov": "float",
+      "incremental_aov": "float",
+      "incremental_revenue_per_customer": "float"
+    }
+  },
+  {
+    "id": "the promotion that exceeds caps",
+    "question_text": "Did anyone exceed the Black Friday electronics per-customer discount cap? How many customers and how much did we over-discount?",
+    "observation_fields": {
+      "promo_code": "string",
+      "discount_cap": "float",
+      "customers_exceeding_cap": "int",
+      "total_over_discount": "float"
+    }
+  },
+  {
+    "id": "the picker that misses deadlines",
+    "question_text": "Our warehouse operations team noticed that some pickers consistently miss their pick deadlines, causing downstream delays. Analyze picking slips and shipping manifests to identify which picker has the highest percentage of orders completed after their deadline, and calculate the average delay time for that picker.",
+    "observation_fields": {
+      "worst_picker_id": "string",
+      "late_percentage": "float",
+      "avg_delay_minutes": "float"
+    }
+  },
+  {
+    "id": "the customers who activate quickly",
+    "question_text": "Customers who make a 2nd purchase within 30 days show higher 12-month LTV than those who don't. Calculate the incremental LTV lift from making a 2nd purchase (vs 1 purchase). Submit the incremental value.",
+    "observation_fields": {
+      "customers_with_1_purchase": "int",
+      "customers_with_2_purchases": "int",
+      "incremental_ltv_lift": "float"
+    }
+  },
+  {
+    "id": "the checkout that needs validation",
+    "question_text": "Black Friday week of 2020 was soft on revenue. Our Product managers have been hearing from customers that they're frustrated with payment issues during the checkout process. What's the increase in abandonment rate this year vs last year during Black Friday, and what's the most common error code during that time period?",
+    "observation_fields": {
+      "abandonment_rate_2019": "float",
+      "abandonment_rate_2020": "float",
+      "most_common_error_code": "string"
+    }
+  },
+  {
+    "id": "the carts that get abandoned",
+    "question_text": "The CRM team is considering starting an abandoned-cart campaign. Quantify the opportunity: identify add_to_cart events with no purchase by the same customer within 24 hours. What would be the ROI if we could recover 10% of the abandoned carts from Dec 2022?",
+    "observation_fields": {
+      "total_add_to_cart_events": "int",
+      "abandoned_cart_count": "int",
+      "potential_recovery": "float"
+    }
+  },
+  {
+    "id": "the funnel that needs optimization",
+    "question_text": "Our search funnel (Landing \u2192 Search \u2192 Item \u2192 Cart \u2192 Checkout) needs optimization. We notice mobile converts far worse, can you find the specific browser and funnel-stage combination where the dropoff is significantly worse than average for that funnel-stage. What's the percentage dropoff for that funnel-stage and browser combination?",
+    "observation_fields": {
+      "browser": "string",
+      "worst_stage": "string",
+      "conversion_percent": "float",
+      "percentage_points_worse": "float"
+    }
+  },
+  {
+    "id": "the experiment that shows simpsons paradox",
+    "question_text": "We ran experiment 'checkout_v2' in December 2021. Our PM wants to understand the results by customer segment (high-value: customer_sk % 5 == 0, low-value: customer_sk % 5 != 0). Calculate the overall conversion rate for control and treatment, then calculate conversion rates for each customer segment. Return the conversion rate lift (in percentage points) for high-value customers only.",
+    "observation_fields": {
+      "overall_control_rate": "float",
+      "overall_treatment_rate": "float",
+      "high_value_segment_lift_ppts": "float"
+    }
+  },
+  {
+    "id": "the experiment that has sample ratio mismatch",
+    "question_text": "We ran experiment 'pricing_v2' in November 2021, configured for a 50/50 split. Calculate the actual traffic split percentage for each variant. It seems like there's a Sample Ratio Mismatch due to device type. How much of the control group is due to not allocating on mobile.",
+    "observation_fields": {
+      "actual_split_control_percent": "float",
+      "actual_split_treatment_percent": "float",
+      "control_excess_due_to_mobile_percent": "float"
+    }
+  },
+  {
+    "id": "the experiment that shows novelty effect",
+    "question_text": "We ran experiment 'product_page_v3' for 4 weeks in December 2023 which started\nout great, but we think it has a novelty effect? Calculate the conversion rate\nlift (in percentage points) for each week, then calculate the rate of change\nof the weekly effect sizes.",
+    "observation_fields": {
+      "week_1_lift_ppts": "float",
+      "week_2_lift_ppts": "float",
+      "week_3_lift_ppts": "float",
+      "week_4_lift_ppts": "float",
+      "average_weekly_decline_ppts": "float"
+    }
+  },
+  {
+    "id": "the experiments that have interaction effects",
+    "question_text": "We're running two experiments simultaneously in December 2021: 'free_shipping_test' and 'checkout_v2'. We're concerned about interaction effects. How much worse is the lift for those in both?",
+    "observation_fields": {
+      "isolated_lift_ppts": "float",
+      "combined_lift_ppts": "float",
+      "lift_degradation_ppts": "float"
+    }
+  },
+  {
+    "id": "the campaign that emails abandoned carts",
+    "question_text": "We ran an abandoned-cart email campaign in December 2022. What's the ROI of the campaign?",
+    "observation_fields": {
+      "emails_sent": "int",
+      "click_rate_percent": "float",
+      "conversion_rate_percent": "float",
+      "total_revenue": "float",
+      "roi_percent": "float"
+    }
+  },
+  {
+    "id": "the transactions that are coordinated",
+    "question_text": "We've detected suspicious purchasing patterns in December 2022. What IP address, shipping address, and item category are most associated with this coordinated fraud ring?",
+    "observation_fields": {
+      "suspicious_ip": "string",
+      "suspicious_customer_count": "int",
+      "suspicious_order_count": "int",
+      "most_common_shipping_address_sk": "int",
+      "most_common_category": "string"
+    }
+  },
+  {
+    "id": "the threshold that triggers verification",
+    "question_text": "During a warehouse audit, you notice some picking slips have both picker and verifier signatures while others have only the picker's signature. The warehouse manager claims there's a consistent policy but it's never been documented. At what number of items does an order require a verifier signature?",
+    "observation_fields": {
+      "threshold_items": "int"
+    }
+  }
+]

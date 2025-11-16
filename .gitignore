@@ -10,5 +10,6 @@ wheels/
 .venv
 /raw-data/
 /cache/
+/cache-old/
 /.claude/
 .DS_Store
