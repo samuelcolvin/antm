@@ -1,14 +1,24 @@
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
+import logfire
 import polars as pl
-from devtools import debug
 from pydantic import BaseModel
-from pydantic_ai import Agent, format_as_xml
+from pydantic_ai import Agent, ModelRetry, RunContext, format_as_xml
 
-from .shared import get_cached_file, get_cached_regex, set_cached_file, set_cached_regex
+from .shared import (
+    MODEL_LARGE,
+    MODEL_SMALL,
+    get_cached_file,
+    get_cached_regex,
+    limit_input,
+    set_cached_file,
+    set_cached_regex,
+)
 
 
 class TabularFile(BaseModel):
@@ -34,10 +44,9 @@ class TabularFile(BaseModel):
                 'last_50': df.tail(50).to_dict(),
             }
         )
-        result = await summary_agent.run(info)
+        result = await summary_agent.run(limit_input(info, 150_000))
         file = TabularFile(path=path, schema_info=format_as_xml(schema_dict), executive_summary=result.output)
         set_cached_file(path, file)
-        debug(file)
         return file
 
     @cached_property
@@ -90,12 +99,20 @@ class TabularFile(BaseModel):
         matches_xml = format_as_xml(matches_data)
 
         # Use agent to summarize the search results
-        result = await search_summary_agent.run(matches_xml)
+        result = await search_summary_agent.run(limit_input(matches_xml, 150_000))
         output = result.output
 
         # Cache the result
         set_cached_regex(self.path, regex, output)
         return output
+
+    async def query(self, query_description: str) -> str:
+        # Execute the query and format the results as XML
+        with logfire.span('running query on {path}', path=self.path):
+            query_result = await sql_agent.run(
+                format_as_xml({'schema': self.schema_info, 'query_description': query_description}), deps=Deps(self.df)
+            )
+            return query_result.output
 
 
 def get_df(path: Path) -> pl.DataFrame:
@@ -167,7 +184,7 @@ class Stats(BaseModel):
 
 
 summary_agent = Agent(
-    'anthropic:claude-sonnet-4-5',
+    MODEL_LARGE,
     instructions="""
 You will receive information about a tabular dataset including its structure, schema, and sample data.
 Your task is to summarize it into an "executive summary" (<2000 characters).
@@ -178,8 +195,7 @@ and should include any keywords or phrases that might be useful for searching to
 )
 
 search_summary_agent = Agent(
-    'openai:gpt-4.1-mini',
-    output_type=str,
+    MODEL_SMALL,
     instructions="""
 You will receive XML-formatted search results showing regex matches found in a tabular dataset,
 along with the matching rows from the dataframe.
@@ -195,32 +211,59 @@ Keep the summary focused and informative, around 2-4 sentences.
 )
 
 
-# class DataFrameContext(BaseModel):
-#     model_config = ConfigDict(arbitrary_types_allowed=True)
+@dataclass
+class Deps:
+    df: pl.DataFrame
 
-#     df: pl.DataFrame
-#     file_path: str
 
-# @summary_agent.tool
-# async def run_sql_query(ctx: RunContext[DataFrameContext], query: str) -> str:
-#     """
-#     Execute a SQL query against the dataframe.
+class SqlQuery(BaseModel):
+    """SQL to run against the dataframe."""
 
-#     Args:
-#         ctx: The context containing the dataframe
-#         query: SQL query to execute (use 'df' as the table name)
+    sql: str
 
-#     Returns:
-#         Query results as a string
-#     """
-#     try:
-#         # Create SQL context and register the dataframe
-#         sql_ctx = pl.SQLContext(df=ctx.deps.df)
-#         result = sql_ctx.execute(query).collect()
-#         return result.write_csv()
-#     except Exception as e:
-#         return f'Error executing query: {e!s}'
 
+class ClarificationNeeded(BaseModel):
+    """Response when there's in sufficient information and more information is need to run the query."""
+
+    problem_summary: str
+
+
+async def run_query(ctx: RunContext[Deps], output: SqlQuery | ClarificationNeeded) -> str:
+    if isinstance(output, ClarificationNeeded):
+        return output.problem_summary
+
+    # remove "```sql...```"
+    # m = re.search(r'```.*\n([.\n]*?)```', sql)
+    m = re.search(r'```\w*\n(.*?)```', output.sql, flags=re.S)
+    if m:
+        sql = m.group(1).strip()
+    else:
+        sql = output.sql
+
+    sql_ctx = pl.SQLContext()
+    sql_ctx.register('data', ctx.deps.df)  # pyright: ignore[reportUnknownMemberType]
+
+    logfire.info('running {sql}', sql=sql)
+    try:
+        result = sql_ctx.execute(sql).collect()
+    except Exception as e:
+        raise ModelRetry(f'Invalid query: {e}') from e
+    return format_as_xml(result.to_dicts(), item_tag='row')
+
+
+sql_agent = Agent(
+    MODEL_LARGE,
+    deps_type=Deps,
+    output_type=run_query,
+    retries=5,
+    instructions="""
+Generate a SQL query based on the provided schema and search query/question.
+
+The table name will always be 'data'.
+
+You should make a best effort to infer what data the user is looking for and generate SQL to find that information.
+""",
+)
 
 if __name__ == '__main__':
     import asyncio

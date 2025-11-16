@@ -8,7 +8,15 @@ from annotated_types import MaxLen
 from pydantic import BaseModel
 from pydantic_ai import Agent, BinaryContent, format_as_xml
 
-from .shared import get_cached_file, get_cached_regex, set_cached_file, set_cached_regex
+from .shared import (
+    MODEL_LARGE,
+    MODEL_SMALL,
+    get_cached_file,
+    get_cached_regex,
+    limit_input,
+    set_cached_file,
+    set_cached_regex,
+)
 
 
 class PDFFile(BaseModel):
@@ -25,7 +33,7 @@ class PDFFile(BaseModel):
         content = path.read_bytes()
         pdf_result = await extract_agent.run([BinaryContent(content, media_type='application/pdf')])
         # print(pdf_result.output)
-        summary_result = await summary_agent.run(pdf_result.output)
+        summary_result = await summary_agent.run(limit_input(pdf_result.output, 150_000))
         doc = PDFFile(
             path=path,
             short_summary=summary_result.output.short_summary,
@@ -94,7 +102,7 @@ class PDFFile(BaseModel):
         matches_xml = format_as_xml({'matches': matches, 'document_path': str(self.path), 'search_pattern': regex})
 
         # Use agent to summarize the search results
-        result = await search_summary_agent.run(matches_xml)
+        result = await search_summary_agent.run(limit_input(matches_xml, 150_000))
         output = result.output
 
         # Cache the result
@@ -103,8 +111,7 @@ class PDFFile(BaseModel):
 
 
 extract_agent = Agent(
-    'anthropic:claude-haiku-4-5',
-    # 'openai:gpt-4.1-mini',
+    MODEL_SMALL,
     instructions="""
 Extract the text from the PDF file, include as much information as possible about the
 layout of the data that might be relevant to understanding the document.
@@ -122,8 +129,9 @@ class BuildSummary(BaseModel):
 
 
 summary_agent = Agent(
-    'openai:gpt-4.1',
+    MODEL_LARGE,
     output_type=BuildSummary,
+    retries=3,
     instructions="""
 You will receive the raw text extracted from a PDF document, summarize it into a <200 character summary of it's
 contents and relevance and a longer "executive summary" of the document containing <1000 characters.
@@ -137,8 +145,7 @@ and should include any keywords or phrases that might be useful for searching to
 )
 
 search_summary_agent = Agent(
-    'openai:gpt-4.1-mini',
-    output_type=str,
+    MODEL_SMALL,
     instructions="""
 You will receive XML-formatted search results showing regex matches found in a PDF document,
 along with context around each match.
