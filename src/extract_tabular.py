@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
-import logfire
 import polars as pl
 from pydantic import BaseModel
-from pydantic_ai import Agent, ModelRetry, RunContext, format_as_xml
+from pydantic_ai import Agent, format_as_xml
 
 from .shared import (
     MODEL_LARGE,
@@ -106,14 +103,6 @@ class TabularFile(BaseModel):
         set_cached_regex(self.path, regex, output)
         return output
 
-    async def query(self, query_description: str) -> str:
-        # Execute the query and format the results as XML
-        with logfire.span('running query on {path}', path=self.path):
-            query_result = await sql_agent.run(
-                format_as_xml({'schema': self.schema_info, 'query_description': query_description}), deps=Deps(self.df)
-            )
-            return query_result.output
-
 
 def get_df(path: Path) -> pl.DataFrame:
     # Load the dataframe based on file extension
@@ -174,12 +163,12 @@ class Stats(BaseModel):
     dtype: str
     count: int | None = None
     null_count: int | None = None
-    mean: float | None = None
-    std: float | None = None
+    mean: float | str | None = None
+    std: float | str | None = None
     min: float | str | None = None
-    percentile_25: float | None = None
-    percentile_50: float | None = None
-    percentile_75: float | None = None
+    percentile_25: float | str | None = None
+    percentile_50: float | str | None = None
+    percentile_75: float | str | None = None
     max: float | str | None = None
 
 
@@ -210,60 +199,6 @@ Keep the summary focused and informative, around 2-4 sentences.
 """,
 )
 
-
-@dataclass
-class Deps:
-    df: pl.DataFrame
-
-
-class SqlQuery(BaseModel):
-    """SQL to run against the dataframe."""
-
-    sql: str
-
-
-class ClarificationNeeded(BaseModel):
-    """Response when there's in sufficient information and more information is need to run the query."""
-
-    problem_summary: str
-
-
-async def run_query(ctx: RunContext[Deps], output: SqlQuery | ClarificationNeeded) -> str:
-    if isinstance(output, ClarificationNeeded):
-        return output.problem_summary
-
-    # remove "```sql...```"
-    # m = re.search(r'```.*\n([.\n]*?)```', sql)
-    m = re.search(r'```\w*\n(.*?)```', output.sql, flags=re.S)
-    if m:
-        sql = m.group(1).strip()
-    else:
-        sql = output.sql
-
-    sql_ctx = pl.SQLContext()
-    sql_ctx.register('data', ctx.deps.df)  # pyright: ignore[reportUnknownMemberType]
-
-    logfire.info('running {sql}', sql=sql)
-    try:
-        result = sql_ctx.execute(sql).collect()
-    except Exception as e:
-        raise ModelRetry(f'Invalid query: {e}') from e
-    return format_as_xml(result.to_dicts(), item_tag='row')
-
-
-sql_agent = Agent(
-    MODEL_LARGE,
-    deps_type=Deps,
-    output_type=run_query,
-    retries=5,
-    instructions="""
-Generate a SQL query based on the provided schema and search query/question.
-
-The table name will always be 'data'.
-
-You should make a best effort to infer what data the user is looking for and generate SQL to find that information.
-""",
-)
 
 if __name__ == '__main__':
     import asyncio

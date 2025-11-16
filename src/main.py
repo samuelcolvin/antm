@@ -7,6 +7,8 @@ import logfire
 from annotated_types import MaxLen
 from pydantic_ai import Agent, ModelMessage, ModelMessagesTypeAdapter, ModelRequest, UserPromptPart, format_as_xml
 
+from src.sql import run_sql_query
+
 from .extract_pdf import PDFFile
 from .extract_tabular import TabularFile
 from .extract_text import TextFile
@@ -60,7 +62,9 @@ async def list_dir(directory_path: str = './') -> str:
     Args:
         file_glob: The glob pattern to match files against, ALWAYS use relative paths like `./`.
     """
-    assert directory_path.startswith('./'), f'Directory path must be relative, got {directory_path!r}'
+    if not directory_path.startswith('./'):
+        return 'Directory path must be relative not absolute'
+
     path = DATA_DIR / directory_path
     if not path.exists():
         return f"Directory '{directory_path}' does not exist."
@@ -68,9 +72,9 @@ async def list_dir(directory_path: str = './') -> str:
     items: list[str] = []
     for path in path.iterdir():
         if path.is_dir():
-            items.append(f'{path}/ [DIR]')
+            items.append(f'{path.relative_to(DATA_DIR)}/ [DIR]')
         else:
-            items.append(f'{path} [FILE]')
+            items.append(f'{path.relative_to(DATA_DIR)} [FILE]')
     return '\n'.join(items)
 
 
@@ -101,24 +105,29 @@ async def regex_search(regex_searches: Annotated[list[str], MaxLen(5)], file_glo
 
 
 @research_agent.tool_plain
-async def run_tabular_query(tabular_file: str, query_description: str) -> str:
+async def run_tabular_query(tabular_files: list[str], query_description: str) -> str:
     """Execute a query on a tabular file and return the results as XML.
 
     Args:
-        tabular_file: The path to the tabular file.
-        query_description: Description of the data needed, this will be used to generate SQL to query the data.
+        tabular_files: The paths to the tabular files needed in the query.
+        query_description: Human readable description of the data needed, this will be used to generate SQL to query the data.
 
     Returns:
         The results of the query as XML.
     """
-    path = DATA_DIR / tabular_file
-    if not path.is_file():
-        return f'File not found: {path}'
-    if not path.suffix in ('.csv', '.parquet', '.jsonl'):
-        return f'Unsupported file type: {path.suffix}'
-
-    file = await TabularFile.build(path)
-    return await file.query(query_description)
+    errors: list[str] = []
+    files: list[TabularFile] = []
+    for file in tabular_files:
+        path = DATA_DIR / file
+        if not path.is_file():
+            errors.append(f'File not found: {path}')
+        elif path.suffix not in ('.csv', '.parquet', '.jsonl'):
+            errors.append(f'Unsupported file type: {path.suffix}')
+        else:
+            files.append(await TabularFile.build(path))
+    if errors:
+        return '\n'.join(errors)
+    return await run_sql_query(files, query_description)
 
 
 @dataclass
