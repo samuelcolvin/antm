@@ -8,12 +8,14 @@ import polars as pl
 from pydantic import BaseModel
 from pydantic_ai import Agent, ModelRetry, RunContext, format_as_xml
 
+from src.extract_pdf import PDFFile
 from src.extract_tabular import TabularFile
+from src.extract_text import TextFile
 
 from .shared import MODEL_LARGE
 
 
-async def run_sql_query(files: list[TabularFile], query_description: str) -> str:
+async def run_sql_query(files: list[TabularFile | PDFFile | TextFile], query_description: str) -> str:
     sql_ctx: pl.SQLContext[pl.LazyFrame] = pl.SQLContext()
     tables: set[str] = set()
     schemas: dict[str, str] = {}

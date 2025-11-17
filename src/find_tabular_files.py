@@ -14,9 +14,6 @@ from pydantic_ai import (
 from .search import load_file, search_regex
 from .shared import DATA_DIR, MODEL_LARGE
 
-logfire.configure()
-logfire.instrument_pydantic_ai()
-
 
 async def files_exist(tabular_files: list[str]) -> list[str]:
     errors: list[str] = []

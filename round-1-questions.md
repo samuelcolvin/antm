@@ -28,7 +28,7 @@ Questions 11-30 (20 questions)
 
 ```json
 {
-  "question": "string",
+  "question": "What is the smallest channel in terms of percent of Revenue?",
   "smallest_channel": "string",
   "store_revenue_percent": "float",
   "web_revenue_percent": "float",

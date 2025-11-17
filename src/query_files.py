@@ -1,18 +1,14 @@
-import asyncio
-
 import logfire
 from pydantic_ai import Agent, ModelMessage, ModelMessagesTypeAdapter, ModelRequest, UserPromptPart, format_as_xml
 from pydantic_ai.tools import RunContext
 
+from src.extract_pdf import PDFFile
+from src.extract_text import TextFile
 from src.sql import run_sql_query
 
 from .extract_tabular import TabularFile
 from .find_tabular_files import find_files
 from .shared import DATA_DIR, MODEL_LARGE, limit_input
-
-logfire.configure()
-logfire.instrument_pydantic_ai()
-
 
 compaction_agent = Agent(
     'openai:gpt-5.1',
@@ -42,7 +38,7 @@ research_agent = Agent(
     retries=5,
     deps_type=list[TabularFile],
     instructions="""
-Your job is to query the files provided to answer the user's question, or provide details needed to answer the question.
+Your job is to query the files provided to answer the user's question. Always provide an answer even if you are unsure.
 
 Use the run_tabular_query tool to execute a query on a tabular files. You main run queries on multiple files
 at the same time, the run_tabular_query tool is able to execute queries on multiple files at the same time.
@@ -68,31 +64,34 @@ async def run_tabular_query(tabular_files: list[str], query_description: str) ->
         The results of the query as XML.
     """
     errors: list[str] = []
-    files: list[TabularFile] = []
+    files: list[TabularFile | PDFFile | TextFile] = []
     for file in tabular_files:
         path = DATA_DIR / file
         if not path.is_file():
             errors.append(f'File not found: {path}')
-        elif path.suffix not in ('.csv', '.parquet', '.jsonl'):
-            errors.append(f'Unsupported file type: {path.suffix}')
-        else:
+        elif path.suffix in ('.csv', '.parquet', '.jsonl'):
             files.append(await TabularFile.build(path))
+        elif path.suffix == '.pdf':
+            files.append(await PDFFile.build(path))
+        elif path.suffix == '.txt':
+            files.append(await TextFile.build(path))
+        else:
+            errors.append(f'Unsupported file type: {path.suffix}')
     if errors:
         return '\n'.join(errors)
     return await run_sql_query(files, query_description)
 
 
-async def main():
-    query = """
-Store #5's November 2022 revenue dropped from $500K in October to $300K. Investigate which warehouse experienced an inventory shortage that affected Store #5, and identify which product category was most impacted by this shortage. What was the revenue impact in dollars for this specific warehouse-category combination?
+async def main(query: str) -> str:
+    """Main entry point for querying files.
 
-I need `warehouse_sk`, `category`, `revenue_impact`
-"""
+    Args:
+        query: The query string to process
+
+    Returns:
+        The agent's response as a string
+    """
     paths = await find_files(query)
     files = [await TabularFile.build(DATA_DIR / path) for path in paths]
     result = await research_agent.run(query, deps=files)
-    print(result.output)
-
-
-if __name__ == '__main__':
-    asyncio.run(main())
+    return result.output
